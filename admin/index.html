@@ -10630,7 +10630,7 @@ function dbTimeToUx(value, fallback = '') {
     return time.replace(':', 'h');
 }
 
-function normalizeAdminHour(value, fieldName, allow24 = false) {
+function normalizeAdminHour(value, fieldName) {
     const raw = String(value || '').trim().toLowerCase().replace(/\s+/g, '');
     if (!raw) return '';
 
@@ -10642,10 +10642,8 @@ function normalizeAdminHour(value, fieldName, allow24 = false) {
     const hh = Number(match[1]);
     const mm = Number(match[2]);
 
-    if (allow24 && hh === 24 && mm === 0) return '24:00:00';
-
     if (hh < 0 || hh > 23 || mm < 0 || mm > 59) {
-        throw new Error(`${fieldName} debe estar entre 00h00 y ${allow24 ? '24h00' : '23h59'}.`);
+        throw new Error(`${fieldName} debe estar entre 00h00 y 23h59.`);
     }
 
     return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00`;
@@ -10669,7 +10667,9 @@ function validateAdminSession(openTime, closeTime, label) {
 function setClosedVisual(dow) {
     const row = document.getElementById(`hours_row_${dow}`);
     const closed = document.getElementById(`closed_${dow}`)?.checked;
-    if (row) row.classList.toggle('is-closed', Boolean(closed));
+    if (!row) return;
+    row.classList.toggle('is-closed', Boolean(closed));
+    row.querySelectorAll('.hours-time-field input').forEach(input => { input.disabled = Boolean(closed); });
 }
 
 function buildHoursRow(day, dow, hoursByDay) {
@@ -10681,7 +10681,7 @@ function buildHoursRow(day, dow, hoursByDay) {
     const openRows = rows.filter(row => !row.is_closed);
     const isClosed = rows.length ? !openRows.length : defaults.closed;
     const first = openRows[0] || {};
-    const second = openRows[1] || {};
+    const second = openRows[1] || { open_time: first.open_time_2, close_time: first.close_time_2 };
 
     return `
         <div class="hours-row-edit ${isClosed ? 'is-closed' : ''}" id="hours_row_${dow}">
@@ -10699,11 +10699,11 @@ function buildHoursRow(day, dow, hoursByDay) {
             </div>
             <div class="hours-time-field">
                 <label>Apertura 2</label>
-                <input type="text" inputmode="numeric" maxlength="5" id="open2_${dow}" value="${dbTimeToUx(second.open_time, defaults.open2)}" placeholder="15h00">
+                <input type="text" inputmode="numeric" maxlength="5" id="open2_${dow}" value="${dbTimeToUx(second.open_time, rows.length ? '' : defaults.open2)}" placeholder="15h00">
             </div>
             <div class="hours-time-field">
                 <label>Cierre 2</label>
-                <input type="text" inputmode="numeric" maxlength="5" id="close2_${dow}" value="${dbTimeToUx(second.close_time, defaults.close2)}" placeholder="18h00">
+                <input type="text" inputmode="numeric" maxlength="5" id="close2_${dow}" value="${dbTimeToUx(second.close_time, rows.length ? '' : defaults.close2)}" placeholder="18h00">
             </div>
             <label class="form-check" style="align-self:center;">
                 <input type="checkbox" id="closed_${dow}" ${isClosed ? 'checked' : ''} onchange="setClosedVisual(${dow})"> Cerrado
@@ -10711,10 +10711,13 @@ function buildHoursRow(day, dow, hoursByDay) {
         </div>`;
 }
 
-document.getElementById('hoursBizSelect').addEventListener('change', async () => {
-    const bizId = document.getElementById('hoursBizSelect').value;
+let hoursLoadVersion = 0;
+document.getElementById('hoursBizSelect').addEventListener('change', async event => {
+    const version = ++hoursLoadVersion;
+    const bizId = event.target.value;
     const container = document.getElementById('hoursEditorContainer');
-    if (!bizId) { container.style.display = 'none'; return; }
+    container.style.display = 'none';
+    if (!bizId) return;
 
     const { data: hours, error } = await supabase
         .from('business_hours')
@@ -10723,6 +10726,7 @@ document.getElementById('hoursBizSelect').addEventListener('change', async () =>
         .order('day_of_week')
         .order('session_number');
 
+    if (version !== hoursLoadVersion) return;
     if (error) {
         toast('Error al cargar horarios: ' + error.message, 'error');
         return;
@@ -10737,7 +10741,7 @@ document.getElementById('hoursBizSelect').addEventListener('change', async () =>
 
     document.getElementById('hoursEditor').innerHTML = `
         <div class="hours-help">
-            Use formato 24 horas: 00h00 a 24h00. Cada día permite dos jornadas: Apertura 1 / Cierre 1 y Apertura 2 / Cierre 2. Si no hay segunda jornada, deje Apertura 2 y Cierre 2 vacíos.
+            Use formato de 24 horas (00h00 a 23h59). Desmarque Cerrado para editar las horas de ese día. Cada día permite dos jornadas: Apertura 1 / Cierre 1 y Apertura 2 / Cierre 2. Si no hay segunda jornada, deje Apertura 2 y Cierre 2 vacíos.
         </div>
         ${DAY_NAMES.map((day, dow) => buildHoursRow(day, dow, hoursByDay)).join('')}
     `;
@@ -10746,31 +10750,27 @@ document.getElementById('hoursBizSelect').addEventListener('change', async () =>
     container.style.display = 'block';
 });
 
-document.getElementById('btnSaveHours').addEventListener('click', async () => {
+document.getElementById('btnSaveHours').addEventListener('click', async event => {
+    const button = event.currentTarget;
     const bizId = document.getElementById('hoursBizSelect').value;
-    if (!bizId) return;
+    if (!bizId || button.disabled) return;
+    button.disabled = true;
 
     try {
         const rows = [];
 
         DAY_NAMES.forEach((day, dow) => {
             const isClosed = document.getElementById(`closed_${dow}`).checked;
-            const open1 = normalizeAdminHour(document.getElementById(`open1_${dow}`).value, `${day} - Apertura 1`, false);
-            const close1 = normalizeAdminHour(document.getElementById(`close1_${dow}`).value, `${day} - Cierre 1`, true);
-            const open2 = normalizeAdminHour(document.getElementById(`open2_${dow}`).value, `${day} - Apertura 2`, false);
-            const close2 = normalizeAdminHour(document.getElementById(`close2_${dow}`).value, `${day} - Cierre 2`, true);
-
             if (isClosed) {
-                rows.push({
-                    business_id: bizId,
-                    day_of_week: dow,
-                    session_number: 1,
-                    open_time: open1 || '08:00:00',
-                    close_time: close1 || '22:00:00',
-                    is_closed: true,
-                });
+                rows.push({ business_id: bizId, day_of_week: dow, session_number: 1,
+                    open_time: '08:00:00', close_time: '22:00:00', is_closed: true });
                 return;
             }
+
+            const open1 = normalizeAdminHour(document.getElementById(`open1_${dow}`).value, `${day} - Apertura 1`);
+            const close1 = normalizeAdminHour(document.getElementById(`close1_${dow}`).value, `${day} - Cierre 1`);
+            const open2 = normalizeAdminHour(document.getElementById(`open2_${dow}`).value, `${day} - Apertura 2`);
+            const close2 = normalizeAdminHour(document.getElementById(`close2_${dow}`).value, `${day} - Cierre 2`);
 
             validateAdminSession(open1, close1, `${day} - Jornada 1`);
 
@@ -10805,24 +10805,21 @@ document.getElementById('btnSaveHours').addEventListener('click', async () => {
             }
         });
 
-        const { error: deleteError } = await supabase
-            .from('business_hours')
-            .delete()
-            .eq('business_id', bizId);
-
-        if (deleteError) throw deleteError;
-
-        const { error } = await supabase
-            .from('business_hours')
-            .insert(rows);
+        const { error } = await supabase.rpc('urbanex_admin_save_hours', {
+            p_business_id: bizId,
+            p_hours: rows,
+        });
 
         if (error) throw error;
 
         toast('Horarios guardados ✓');
-        document.getElementById('hoursBizSelect').dispatchEvent(new Event('change'));
+        const select = document.getElementById('hoursBizSelect');
+        if (select.value === bizId) select.dispatchEvent(new Event('change'));
     } catch (error) {
         console.error(error);
         toast('Error al guardar horarios: ' + (error.message || 'revise los datos ingresados.'), 'error');
+    } finally {
+        button.disabled = false;
     }
 });
 
@@ -10883,3 +10880,4 @@ document.getElementById('btnSaveHours').addEventListener('click', async () => {
 </script>
 </body>
 </html>
+
