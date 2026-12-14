@@ -4886,6 +4886,13 @@ body{
 
     <div class="content-grid">
       <div class="main-column">
+        <section id="businessBranches" class="panel premium-surface" hidden aria-labelledby="branchesTitle">
+          <div class="panel-head"><div class="panel-head-text"><h2 id="branchesTitle">Sucursales</h2></div></div>
+          <div class="panel-body"><div class="branch-filters"><input id="branchSearch" type="search" aria-label="Buscar sucursal" placeholder="Buscar por nombre o dirección"><select id="branchProvince" aria-label="Filtrar sucursales por provincia"><option value="">Todas las provincias</option></select></div>
+    <p id="branchCount" role="status"></p><p id="branchEmpty" hidden>No hay sucursales para esta búsqueda.</p>
+    <div id="branchCards" class="branch-grid"></div></div>
+        </section>
+
         <section id="catalogo" class="panel premium-surface">
           <div class="panel-head">
             <div class="panel-head-text">
@@ -4924,13 +4931,6 @@ body{
           <div class="panel-body">
             <div id="promotionsList"></div>
           </div>
-        </section>
-
-        <section id="businessBranches" class="panel premium-surface" hidden aria-labelledby="branchesTitle">
-          <div class="panel-head"><div class="panel-head-text"><h2 id="branchesTitle">Sucursales</h2></div></div>
-          <div class="panel-body"><div class="branch-filters"><input id="branchSearch" type="search" aria-label="Buscar sucursal" placeholder="Buscar por nombre o dirección"><select id="branchProvince" aria-label="Filtrar sucursales por provincia"><option value="">Todas las provincias</option></select></div>
-    <p id="branchCount" role="status"></p><p id="branchEmpty" hidden>No hay sucursales para esta búsqueda.</p>
-    <div id="branchCards" class="branch-grid"></div></div>
         </section>
 
         <section id="resenas" class="panel premium-surface">
@@ -6331,6 +6331,7 @@ loadPage();
 
 </body>
 </html>
+
 
 
 
