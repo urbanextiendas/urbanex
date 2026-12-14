@@ -10706,10 +10706,15 @@ function buildHoursRow(day, dow, hoursByDay) {
                 <input type="text" inputmode="numeric" maxlength="5" id="close2_${dow}" value="${dbTimeToUx(second.close_time, rows.length ? '' : defaults.close2)}" placeholder="18h00">
             </div>
             <label class="form-check" style="align-self:center;">
-                <input type="checkbox" id="closed_${dow}" ${isClosed ? 'checked' : ''} onchange="setClosedVisual(${dow})"> Cerrado
+                <input type="checkbox" id="closed_${dow}" ${isClosed ? 'checked' : ''} data-hours-day="${dow}"> Cerrado
             </label>
         </div>`;
 }
+
+document.getElementById('hoursEditor').addEventListener('change', event => {
+    const checkbox = event.target.closest('input[data-hours-day]');
+    if (checkbox) setClosedVisual(Number(checkbox.dataset.hoursDay));
+});
 
 let hoursLoadVersion = 0;
 document.getElementById('hoursBizSelect').addEventListener('change', async event => {
@@ -10880,4 +10885,5 @@ document.getElementById('btnSaveHours').addEventListener('click', async event =>
 </script>
 </body>
 </html>
+
 
