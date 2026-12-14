@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { mountGlobalSearch } from '../assets/js/urbanex-global-search.js';
 
 const SUPABASE_URL = 'https://vrnnlyjwenupkaetaogw.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_ftfKaU4gg1csyZ0fGXW2Og_YOOLt9G7';
@@ -435,17 +436,11 @@ async function boot() {
     renderAll();
 }
 
-$('searchInput').addEventListener('input', event => {
-    textFilter = event.target.value;
-    if (textFilter) catalogSearch.prepare().then(renderAll);
-    $('panelSearch').value = event.target.value;
-    renderBusinesses();
-});
+mountGlobalSearch(supabase, { input: document.getElementById('searchInput'), panel: document.getElementById('searchResults'), trigger: document.getElementById('searchButton'), profile: '../business/' });
 
 $('panelSearch').addEventListener('input', event => {
     textFilter = event.target.value;
     if (textFilter) catalogSearch.prepare().then(renderAll);
-    $('searchInput').value = event.target.value;
     renderBusinesses();
 });
 

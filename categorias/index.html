@@ -7355,6 +7355,8 @@ html, body {
 <script src="/urbanex-location.js?v=address"></script>
 <script type="module">
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { groupBusinessLocations, loadBusinessLocations } from '../assets/js/urbanex-business-locations.js';
+import { mountGlobalSearch } from '../assets/js/urbanex-global-search.js';
 
 // ── Configuración de rutas ────────────────────────────────────
 // Cambia esta ruta según dónde esté tu negocio.html
@@ -7382,6 +7384,7 @@ window.openCategoryPage = (url) => {
 const SUPABASE_URL      = 'https://vrnnlyjwenupkaetaogw.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_ftfKaU4gg1csyZ0fGXW2Og_YOOLt9G7';
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+await loadBusinessLocations(supabase);
 
 // ── Estado ────────────────────────────────────────────────────
 let allBusinesses  = [];
@@ -8725,7 +8728,7 @@ function renderCatTree() {
     const list = document.getElementById('categoriesList');
     if (!list || !currentRoot) return;
 
-    const visibleBusinesses = locationFilteredBusinesses();
+    const visibleBusinesses = groupBusinessLocations(locationFilteredBusinesses());
     const total = visibleBusinesses.length;
     const rootId = encodeURIComponent(currentRoot.id);
 
@@ -9572,108 +9575,7 @@ window.addEventListener('storage', event => {
 
 boot();
 
-// ── Búsqueda (negocios + productos en tiempo real) ───────────
-const searchInput  = document.getElementById('siteSearch');
-const resultsPanel = document.getElementById('searchResults');
-
-let searchTimer = null;
-
-function showResults(html) {
-    resultsPanel.innerHTML = html;
-    resultsPanel.style.display = 'block';
-    resultsPanel.classList.add('active');
-}
-function hideResults() {
-    resultsPanel.style.display = 'none';
-    resultsPanel.classList.remove('active');
-}
-
-searchInput.addEventListener('input', () => {
-    const q = searchInput.value.trim();
-    if (!q || q.length < 3) { hideResults(); return; }
-    showResults('<div class="search-results-status">Buscando...</div>');
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => runSearch(q), 350);
-});
-
-async function runSearch(q) {
-    const qLow = q.toLowerCase();
-    const candidates = locationFilteredBusinesses().filter(businessBelongsToCurrentRoot);
-    const bizResults = candidates.filter(b => [b.name, b.address, b.categories?.name, b.subcategories?.name].join(' ').toLowerCase().includes(qLow)).slice(0, 4);
-    const directIds = new Set(bizResults.map(b => String(b.id)));
-    const businessesById = new Map(candidates.filter(b => !directIds.has(String(b.id))).map(b => [String(b.id), b]));
-    const ids = [...businessesById.keys()];
-    const queries = [];
-    for (let offset = 0; offset < ids.length; offset += 100) {
-        const batch = ids.slice(offset, offset + 100);
-        queries.push(
-            supabase.from('urbanex_public_business_products').select('name,business_id').in('business_id', batch).eq('is_active', true).ilike('name', '%' + q + '%').order('name').limit(6),
-            supabase.from('urbanex_public_products').select('name,business_id').in('business_id', batch).eq('is_available', true).ilike('name', '%' + q + '%').order('name').limit(6)
-        );
-    }
-    const responses = await Promise.all(queries);
-    if (searchInput.value.trim() !== q) return;
-
-    const byBusiness = new Map();
-    for (const { data, error } of responses) {
-        if (error) continue;
-        for (const product of data || []) {
-            const id = String(product.business_id);
-            const biz = businessesById.get(id);
-            if (!biz) continue;
-            if (!byBusiness.has(id)) byBusiness.set(id, { biz, products: [], seen: new Set() });
-            const entry = byBusiness.get(id);
-            const name = product.name.trim().toLowerCase();
-            if (entry.seen.has(name)) continue;
-            entry.seen.add(name);
-            entry.products.push(product.name);
-        }
-    }
-    const prodResults = [...byBusiness.values()].slice(0, 6);
-    if (!bizResults.length && !prodResults.length) {
-        const message = responses.some(({ error }) => error)
-            ? 'No se pudo completar la búsqueda de productos. Intente nuevamente.'
-            : 'Sin resultados para «' + esc(q) + '».';
-        showResults('<div class="search-results-status">' + message + '</div>');
-        return;
-    }
-
-    let html = '';
-
-    if (bizResults.length) {
-        html += `<div class="search-results-status">🏪 Negocios</div>`;
-        html += bizResults.map(b => `
-            <a class="search-result-item" href="${NEGOCIO_URL(b.slug)}">
-                <div class="search-result-title">${esc(b.name)}</div>
-                <div class="search-result-path">${b.categories?.icon||''} ${b.categories?.name||''}${b.subcategories?' › '+b.subcategories.name:''}</div>
-                <div class="search-result-snippet">${b.address ? '📍 '+esc(b.address) : ''}</div>
-            </a>`).join('');
-    }
-
-    if (prodResults.length) {
-        html += `<div class="search-results-status" style="border-top:1px solid rgba(255,255,255,.06);">🛍️ Productos encontrados en</div>`;
-        html += prodResults.map(({ biz, products }) => {
-            const catLabel = biz.subcategories?.name
-                ? `${biz.categories?.icon||''} ${biz.subcategories.name}`
-                : `${biz.categories?.icon||''} ${biz.categories?.name||''}`;
-            return `
-            <a class="search-result-item" href="${NEGOCIO_URL(biz.slug)}">
-                <div class="search-result-title">${esc(biz.name)}</div>
-                <div class="search-result-path">${catLabel}</div>
-                <div class="search-result-snippet">🛍️ ${products.slice(0,3).map(p=>esc(p)).join(' · ')}${products.length>3?' +'+(products.length-3)+' más':''}</div>
-            </a>`;
-        }).join('');
-    }
-
-    showResults(html);
-}
-
-document.addEventListener('click', e => {
-    if (!e.target.closest('.search-wrapper')) hideResults();
-});
-document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') hideResults();
-});
+mountGlobalSearch(supabase, { input: document.getElementById('siteSearch'), panel: document.getElementById('searchResults'), trigger: document.getElementById('searchButton'), profile: '../business/' });
 </script>
 
 
@@ -10051,3 +9953,4 @@ document.getElementById('currentYear').textContent = new Date().getFullYear();
 
 </body>
 </html>
+
