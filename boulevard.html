@@ -8758,6 +8758,7 @@ body::after{
 <script src="/urbanex-location.js?v=address"></script>
 <script type="module">
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { mountGlobalSearch } from './assets/js/urbanex-global-search.js';
 
 // ── Configuración de rutas ────────────────────────────────────
 // Cambia esta ruta según dónde esté tu negocio.html
@@ -10843,56 +10844,7 @@ window.addEventListener('storage', event => {
 
 boot();
 
-// ── Búsqueda (negocios + productos en tiempo real) ───────────
-const searchInput  = document.getElementById('siteSearch');
-const resultsPanel = document.getElementById('searchResults');
-
-let searchTimer = null;
-
-function showResults(html) {
-    resultsPanel.innerHTML = html;
-    resultsPanel.style.display = 'block';
-    resultsPanel.classList.add('active');
-}
-function hideResults() {
-    resultsPanel.style.display = 'none';
-    resultsPanel.classList.remove('active');
-}
-
-searchInput.addEventListener('input', () => {
-    const q = searchInput.value.trim();
-    clearTimeout(searchTimer);
-    if (!q) { hideResults(); return; }
-    showResults('<div class="search-results-status">Buscando...</div>');
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => runSearch(q), 350);
-});
-
-async function runSearch(q) {
-    const complete = await catalogSearch.prepare();
-    if (searchInput.value.trim() !== q || !resultsPanel.classList.contains('active')) return;
-    const results = groupNationwideBusinesses(locationFilteredBusinesses().filter(b => catalogSearch.matchesBusiness(b, q)));
-    renderShowcase();
-    if (!results.length) {
-        showResults('<div class="search-results-status">' + (complete
-            ? 'Sin resultados para «' + esc(q) + '».'
-            : 'La búsqueda de catálogo quedó incompleta. Intente nuevamente.') + '</div>');
-        return;
-    }
-    showResults(results.map(b => `
-        <a class="search-result-item" href="${esc(NEGOCIO_URL(b.slug))}">
-            <div class="search-result-title">${esc(b.name)}</div>
-            <div class="search-result-path">${esc([b.categories?.name, b.subcategories?.name].filter(Boolean).join(' › '))}</div>
-            <div class="search-result-snippet">${esc(b.address || b.city || '')}</div>
-        </a>`).join(''));
-}
-
-document.addEventListener('click', e => {
-    if (!e.target.closest('.search-wrapper')) hideResults();
-});
-document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') hideResults();
-});
+mountGlobalSearch(supabase, { input: document.getElementById('siteSearch'), panel: document.getElementById('searchResults'), trigger: document.getElementById('searchButton'), profile: './business/' });
 </script>
 
 
