@@ -4684,13 +4684,20 @@ body{
 </style>
 <style>
 /* Ubicaciones de una marca con fichas independientes. */
-#businessBranches .linked-location-card{display:flex;flex-direction:column;min-width:0;overflow:hidden;border-top:4px solid #d59322;color:inherit;text-decoration:none}
+#businessBranches .panel-body{font-size:14px;line-height:1.4;container-type:inline-size}
+#businessBranches .branch-filters{gap:8px}
+#businessBranches .branch-filters :is(input,select){min-width:0;min-height:40px;padding:7px 11px;font-size:14px}
+#businessBranches #branchCount{margin:8px 0;color:#45647b;font-size:13px}
+#businessBranches .branch-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#businessBranches .linked-location-card{display:flex;flex-direction:column;min-width:0;overflow:hidden;border-top:3px solid #d59322;color:inherit;text-decoration:none}
 #businessBranches .linked-location-card:hover{border-color:#d59322}
-#businessBranches .linked-location-icon{display:grid;place-items:center;min-height:84px;background:#f1f4f8;color:#152a49;font-size:30px}
-#businessBranches .linked-location-icon img{width:84px;max-width:70%;height:auto;object-fit:contain}
-#businessBranches .linked-location-card .branch-card-body{display:grid;gap:7px;flex:1;padding:14px}
-#businessBranches .linked-location-card h3{margin:0;font-size:1rem}
-#businessBranches .linked-location-action{margin-top:auto;font-weight:700}
+#businessBranches .linked-location-icon{display:grid;place-items:center;min-height:45px;background:#f1f4f8;padding:6px}
+#businessBranches .linked-location-icon img{width:56px;max-width:70%;height:auto;object-fit:contain}
+#businessBranches .linked-location-card .branch-card-body{display:flex;flex-direction:column;gap:4px;flex:1;padding:10px 11px;overflow-wrap:anywhere}
+#businessBranches .linked-location-card h3{margin:0;font-size:15px;line-height:1.25}
+#businessBranches .linked-location-action{margin-top:auto;padding-top:4px;font-size:13px;font-weight:700}
+@container (max-width:740px){#businessBranches .branch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:345px){#businessBranches .branch-grid{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 
@@ -6324,5 +6331,6 @@ loadPage();
 
 </body>
 </html>
+
 
 
