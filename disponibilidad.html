@@ -8,7 +8,7 @@
 <main><h1>Disponibilidad</h1>
 <form id="login" class="card" hidden><h2>Acceso del propietario</h2><div class="fields"><label>Correo registrado<input name="email" type="email" required autocomplete="email"></label><label>Contraseña<input name="password" type="password" required autocomplete="current-password"></label></div><div class="actions"><button class="primary">Ingresar</button><button id="accessLink" type="button">Recibir enlace de acceso</button></div></form>
 <div id="manager" hidden><div class="card"><label>Negocio<select id="businesses"></select></label><div class="actions"><button id="refresh" type="button">Actualizar</button><button id="logout" type="button">Cerrar sesión</button></div></div>
-<section id="capacity" class="card" hidden><h2 id="countTitle"></h2><p id="lastUpdate"></p><div id="movement" hidden><label>Cantidad<input id="quantity" type="number" min="1" max="100000" step="1" value="1"></label><div class="actions"><button type="button" class="primary" data-delta="-1">Registrar entrada</button><button type="button" data-delta="1">Registrar salida</button></div></div><details id="config"><summary>Configurar capacidad</summary><form id="setup"><div class="fields"><label>Capacidad total<input id="total" type="number" min="1" max="100000" step="1" required></label><label>Disponibles ahora<input id="available" type="number" min="0" max="100000" step="1" required></label></div><div class="actions"><button type="submit" class="primary">Guardar capacidad</button></div></form></details></section></div>
+<section id="capacity" class="card" hidden><h2 id="countTitle"></h2><p id="lastUpdate"></p><form id="hotelConfig" hidden><p>Ingrese el total y las disponibles para cada tipo.</p><div id="hotelTypes"></div><div class="actions"><button type="submit" class="primary">Guardar habitaciones</button></div></form><div id="movement" hidden><label>Cantidad<input id="quantity" type="number" min="1" max="100000" step="1" value="1"></label><div class="actions"><button type="button" class="primary" data-delta="-1">Registrar entrada</button><button type="button" data-delta="1">Registrar salida</button></div></div><details id="config"><summary>Configurar capacidad</summary><form id="setup"><div class="fields"><label>Capacidad total<input id="total" type="number" min="1" max="100000" step="1" required></label><label>Disponibles ahora<input id="available" type="number" min="0" max="100000" step="1" required></label></div><div class="actions"><button type="submit" class="primary">Guardar capacidad</button></div></form></details></section></div>
 <p id="message" role="status" aria-live="polite"></p></main>
 <footer>Urbanex · Desarrollado por <a href="https://neodat.net">NeoDat Consultores</a></footer>
 <script type="module">
@@ -16,6 +16,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const supabase = createClient('https://vrnnlyjwenupkaetaogw.supabase.co','sb_publishable_ftfKaU4gg1csyZ0fGXW2Og_YOOLt9G7');
 const $ = id => document.getElementById(id);
 let rows = [];
+let hotels = new Map();
+const roomTypes = {individual:'Individual',doble:'Doble',familiar:'Familiar'};
 let busy = false;
 const units = { rooms: 'habitaciones', parking: 'estacionamientos', slots: 'cupos' };
 const selected = () => rows.find(item => item.id === $('businesses').value);
@@ -30,8 +32,20 @@ function paint() {
     $('lastUpdate').textContent = ready ? 'Actualizado ' + new Date(business.updated_at).toLocaleString('es-EC',{timeZone:'America/Guayaquil'}) : '';
     $('total').value = business.total ?? '';
     $('available').value = business.available ?? '';
-    $('movement').hidden = !ready;
+    const isHotel = hotels.has(business.id);
+    $('hotelConfig').hidden = !isHotel;
+    $('movement').hidden = isHotel || !ready;
+    $('config').hidden = isHotel;
     $('config').open = !ready;
+    if (isHotel) {
+        const previous = hotels.get(business.id) || [];
+        $('hotelTypes').innerHTML = Object.entries(roomTypes).map(([key,label]) => {
+            const room = previous.find(entry => entry.type === key);
+            return '<fieldset class="fields"><legend>' + label + '</legend>'
+                + '<label>Total<input type="number" id="' + key + '-total" min="0" max="100000" step="1" required value="' + (room?.total ?? 0) + '"></label>'
+                + '<label>Disponibles<input type="number" id="' + key + '-available" min="0" max="100000" step="1" required value="' + (room?.available ?? 0) + '"></label></fieldset>';
+        }).join('');
+    }
 }
 async function perform(task) {
     if (busy) return;
@@ -46,6 +60,13 @@ async function refresh() {
     if (error) throw error;
     const previous = $('businesses').value;
     rows = data || [];
+    const ids = rows.filter(business => business.kind === 'rooms').map(business => business.id);
+    hotels = new Map();
+    if (ids.length) {
+        const {data: hotelRows, error: hotelError} = await supabase.from('urbanex_public_hotel_rooms').select('business_id,rooms').in('business_id',ids);
+        if (hotelError) throw hotelError;
+        hotels = new Map(hotelRows.map(row => [row.business_id,row.rooms]));
+    }
     $('businesses').replaceChildren(...rows.map(item => new Option(item.name,item.id)));
     if (rows.some(item => item.id === previous)) $('businesses').value = previous;
     paint();
@@ -82,7 +103,25 @@ $('accessLink').onclick = () => perform(async () => {
 $('logout').onclick = () => perform(async () => {const {error}=await supabase.auth.signOut();if(error)throw error;await showSession(null);});
 $('refresh').onclick = () => perform(refresh);
 $('businesses').onchange = paint;
+$('hotelConfig').onsubmit = event => {
+    event.preventDefault();
+    perform(async () => {
+        const business = selected();
+        if (!business || !hotels.has(business.id)) return;
+        const rooms = Object.keys(roomTypes).map(type => ({
+            type, total: $(type + '-total').valueAsNumber, available: $(type + '-available').valueAsNumber
+        }));
+        if (rooms.some(room => room.available > room.total)) throw new Error('Las habitaciones disponibles no pueden superar el total de su tipo.');
+        const {error} = await supabase.rpc('urbanex_save_hotel_rooms', {
+            p_business: business.id, p_rooms: rooms, p_expected: business.updated_at || null
+        });
+        if (error) throw error;
+        await refresh();
+        notice('Disponibilidad de habitaciones actualizada.');
+    });
+};
 $('setup').onsubmit = event => {event.preventDefault();perform(() => change({p_total:Number($('total').value),p_available:Number($('available').value),p_expected:selected()?.updated_at || null}));};
 document.querySelectorAll('[data-delta]').forEach(button => button.onclick = () => {if ($('quantity').reportValidity()) perform(() => change({p_delta:Number(button.dataset.delta)*Number($('quantity').value)}));});
 perform(async () => {const {data,error}=await supabase.auth.getSession();if(error)throw error;await showSession(data.session);});
 </script></body></html>
+
