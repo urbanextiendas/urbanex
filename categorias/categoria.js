@@ -3,7 +3,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const SUPABASE_URL = 'https://mlkynawsjqmawgxeuvks.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_UyYcTuSIaLDbaD73wvwOfA_TbyFlRNv';
 import { createCatalogSearch } from '../assets/js/urbanex-catalog-search.js';
+import { groupBusinessLocations, loadBusinessLocations } from '../assets/js/urbanex-business-locations.js';
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+await loadBusinessLocations(supabase);
 const catalogSearch = createCatalogSearch(supabase);
 
 const VISUALS = {
@@ -262,15 +264,14 @@ function businessMatchesSearch(business) {
 }
 
 function rootBusinesses() {
-    return allBusinesses.filter(business =>
-        belongsToRoot(business) &&
-        businessMatchesSearch(business)
-    );
+    return groupBusinessLocations(allBusinesses.filter(business =>
+        belongsToRoot(business) && businessMatchesSearch(business)
+    ));
 }
 
 function featuredBusinesses() {
     const sort = document.getElementById('sortSelect')?.value || 'rating';
-    const list = rootBusinesses().filter(isFeatured);
+    const list = groupBusinessLocations(rootBusinesses().filter(isFeatured));
 
     if (sort === 'name') {
         list.sort((a, b) =>
@@ -755,3 +756,4 @@ window.addEventListener('resize', () => {
 });
 
 boot();
+

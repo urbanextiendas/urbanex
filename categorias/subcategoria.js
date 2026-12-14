@@ -3,7 +3,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const SUPABASE_URL = 'https://vrnnlyjwenupkaetaogw.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_ftfKaU4gg1csyZ0fGXW2Og_YOOLt9G7';
 import { createCatalogSearch } from '../assets/js/urbanex-catalog-search.js';
+import { groupBusinessLocations, loadBusinessLocations } from '../assets/js/urbanex-business-locations.js';
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+await loadBusinessLocations(supabase);
 const catalogSearch = createCatalogSearch(supabase);
 
 const ROOT_IMAGES = {
@@ -203,7 +205,7 @@ function filteredBusinesses() {
         );
     }
 
-    return list;
+    return groupBusinessLocations(list);
 }
 
 function coverOf(business) {
@@ -295,7 +297,7 @@ function renderBusinesses() {
 }
 
 function renderFeatured() {
-    const featured = businessesHere.filter(isFeatured);
+    const featured = groupBusinessLocations(businessesHere.filter(isFeatured));
 
     $('featuredCount').textContent =
         `${featured.length} destacado` +
@@ -468,4 +470,5 @@ setInterval(updateUrbanexSubcategoryBackground, 60000);
 });
 
 boot();
+
 
