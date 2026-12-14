@@ -262,7 +262,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const SUPABASE_URL     = 'https://vrnnlyjwenupkaetaogw.supabase.co'; // ← cambia esto
 const SUPABASE_ANON_KEY = 'sb_publishable_ftfKaU4gg1csyZ0fGXW2Og_YOOLt9G7';                    // ← cambia esto
 
+import { createCatalogSearch } from './assets/js/urbanex-catalog-search.js';
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const catalogSearch = createCatalogSearch(supabase);
 
 const PAGE_SIZE = 12;
 
@@ -361,9 +363,10 @@ window.toggleFilter = key => {
 };
 
 document.getElementById('searchInput').addEventListener('input', e => {
-    state.search = e.target.value.toLowerCase().trim();
+    state.search = e.target.value.trim();
     state.page = 1;
     applyFilters();
+    if (state.search) catalogSearch.prepare().then(applyFilters);
 });
 
 document.getElementById('sortSelect').addEventListener('change', e => {
@@ -376,7 +379,7 @@ function applyFilters() {
     let list = [...state.all];
 
     if (state.category)      list = list.filter(b => String(b.category_id) === String(state.category));
-    if (state.search)        list = list.filter(b => b.name.toLowerCase().includes(state.search) || (b.description||'').toLowerCase().includes(state.search));
+    if (state.search)        list = list.filter(b => catalogSearch.matchesBusiness(b, state.search));
     if (state.filterOpen)    list = list.filter(b => b._open);
     if (state.filterFeatured) list = list.filter(b => b.is_featured);
     if (state.filterOffers)  list = list.filter(b => b._hasPromo);
@@ -471,3 +474,4 @@ loadAll();
 
 </body>
 </html>
+

@@ -8784,7 +8784,9 @@ window.openCategoryPage = (url) => {
 
 const SUPABASE_URL      = 'https://vrnnlyjwenupkaetaogw.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_ftfKaU4gg1csyZ0fGXW2Og_YOOLt9G7';
+import { createCatalogSearch } from './assets/js/urbanex-catalog-search.js';
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const catalogSearch = createCatalogSearch(supabase);
 
 // ── Estado ────────────────────────────────────────────────────
 let allBusinesses  = [];
@@ -10122,10 +10124,7 @@ function filtered() {
         if (activeQuick==='open'     && !b._open)            return false;
         if (activeQuick==='delivery' && !b.delivery_available) return false;
         if (activeQuick==='promo'    && !(businessHasOfferProduct(b) || b._promo)) return false;
-        if (searchQuery) {
-            const hay = `${b.name} ${b.address||''} ${b.categories?.name||''} ${b.subcategories?.name||''}`.toLowerCase();
-            if (!hay.includes(searchQuery)) return false;
-        }
+        if (!catalogSearch.matchesBusiness(b, searchQuery)) return false;
         return true;
     });
 }
@@ -10669,15 +10668,7 @@ function renderDir() {
     let list = baseList.filter(business => {
         if (!query) return true;
 
-        const searchable = normalizeDirectoryText([
-            business.name,
-            business.categories?.name,
-            business.subcategories?.name,
-            businessCity(business),
-            business.address,
-        ].filter(Boolean).join(' '));
-
-        return searchable.includes(query);
+        return catalogSearch.matchesBusiness(business, query, [businessCity(business)]);
     });
 
     list.sort((a, b) => {
@@ -10765,6 +10756,7 @@ function renderDir() {
 document.getElementById('directorySearch')?.addEventListener('input', event => {
     directoryQuery = event.target.value || '';
     renderDir();
+    if (directoryQuery.trim()) catalogSearch.prepare().then(renderDir);
 });
 
 document.getElementById('directorySort')?.addEventListener('change', event => {
@@ -10866,82 +10858,30 @@ function hideResults() {
 
 searchInput.addEventListener('input', () => {
     const q = searchInput.value.trim();
-    if (!q || q.length < 3) { hideResults(); return; }
+    clearTimeout(searchTimer);
+    if (!q) { hideResults(); return; }
     showResults('<div class="search-results-status">Buscando...</div>');
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => runSearch(q), 350);
 });
 
 async function runSearch(q) {
-    const qLow = q.toLowerCase();
-    const candidates = locationFilteredBusinesses();
-    const bizResults = candidates.filter(b => [b.name, b.address, b.categories?.name, b.subcategories?.name].join(' ').toLowerCase().includes(qLow)).slice(0, 4);
-    const directIds = new Set(bizResults.map(b => String(b.id)));
-    const businessesById = new Map(candidates.filter(b => !directIds.has(String(b.id))).map(b => [String(b.id), b]));
-    const ids = [...businessesById.keys()];
-    const queries = [];
-    for (let offset = 0; offset < ids.length; offset += 100) {
-        const batch = ids.slice(offset, offset + 100);
-        queries.push(
-            supabase.from('urbanex_public_business_products').select('name,business_id').in('business_id', batch).eq('is_active', true).ilike('name', '%' + q + '%').order('name').limit(6),
-            supabase.from('urbanex_public_products').select('name,business_id').in('business_id', batch).eq('is_available', true).ilike('name', '%' + q + '%').order('name').limit(6)
-        );
-    }
-    const responses = await Promise.all(queries);
-    if (searchInput.value.trim() !== q) return;
-
-    const byBusiness = new Map();
-    for (const { data, error } of responses) {
-        if (error) continue;
-        for (const product of data || []) {
-            const id = String(product.business_id);
-            const biz = businessesById.get(id);
-            if (!biz) continue;
-            if (!byBusiness.has(id)) byBusiness.set(id, { biz, products: [], seen: new Set() });
-            const entry = byBusiness.get(id);
-            const name = product.name.trim().toLowerCase();
-            if (entry.seen.has(name)) continue;
-            entry.seen.add(name);
-            entry.products.push(product.name);
-        }
-    }
-    const prodResults = [...byBusiness.values()].slice(0, 6);
-    if (!bizResults.length && !prodResults.length) {
-        const message = responses.some(({ error }) => error)
-            ? 'No se pudo completar la búsqueda de productos. Intente nuevamente.'
-            : 'Sin resultados para «' + esc(q) + '».';
-        showResults('<div class="search-results-status">' + message + '</div>');
+    const complete = await catalogSearch.prepare();
+    if (searchInput.value.trim() !== q || !resultsPanel.classList.contains('active')) return;
+    const results = locationFilteredBusinesses().filter(b => catalogSearch.matchesBusiness(b, q));
+    renderShowcase();
+    if (!results.length) {
+        showResults('<div class="search-results-status">' + (complete
+            ? 'Sin resultados para «' + esc(q) + '».'
+            : 'La búsqueda de catálogo quedó incompleta. Intente nuevamente.') + '</div>');
         return;
     }
-
-    let html = '';
-
-    if (bizResults.length) {
-        html += `<div class="search-results-status">🏪 Negocios</div>`;
-        html += bizResults.map(b => `
-            <a class="search-result-item" href="${NEGOCIO_URL(b.slug)}">
-                <div class="search-result-title">${esc(b.name)}</div>
-                <div class="search-result-path">${b.categories?.icon||''} ${b.categories?.name||''}${b.subcategories?' › '+b.subcategories.name:''}</div>
-                <div class="search-result-snippet">${b.address ? '📍 '+esc(b.address) : ''}</div>
-            </a>`).join('');
-    }
-
-    if (prodResults.length) {
-        html += `<div class="search-results-status" style="border-top:1px solid rgba(255,255,255,.06);">🛍️ Productos encontrados en</div>`;
-        html += prodResults.map(({ biz, products }) => {
-            const catLabel = biz.subcategories?.name
-                ? `${biz.categories?.icon||''} ${biz.subcategories.name}`
-                : `${biz.categories?.icon||''} ${biz.categories?.name||''}`;
-            return `
-            <a class="search-result-item" href="${NEGOCIO_URL(biz.slug)}">
-                <div class="search-result-title">${esc(biz.name)}</div>
-                <div class="search-result-path">${catLabel}</div>
-                <div class="search-result-snippet">🛍️ ${products.slice(0,3).map(p=>esc(p)).join(' · ')}${products.length>3?' +'+(products.length-3)+' más':''}</div>
-            </a>`;
-        }).join('');
-    }
-
-    showResults(html);
+    showResults(results.map(b => `
+        <a class="search-result-item" href="${esc(NEGOCIO_URL(b.slug))}">
+            <div class="search-result-title">${esc(b.name)}</div>
+            <div class="search-result-path">${esc([b.categories?.name, b.subcategories?.name].filter(Boolean).join(' › '))}</div>
+            <div class="search-result-snippet">${esc(b.address || b.city || '')}</div>
+        </a>`).join(''));
 }
 
 document.addEventListener('click', e => {
@@ -11447,3 +11387,4 @@ document.getElementById('currentYear').textContent = new Date().getFullYear();
 
 </body>
 </html>
+
