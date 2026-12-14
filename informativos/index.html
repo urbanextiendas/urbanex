@@ -366,7 +366,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 const SUPABASE_URL = 'https://mlkynawsjqmawgxeuvks.supabase.co';   // ← cambia esto
 const SUPABASE_ANON_KEY = 'sb_publishable_UyYcTuSIaLDbaD73wvwOfA_TbyFlRNv';                  // ← cambia esto
 
+import { createCatalogSearch } from '../assets/js/urbanex-catalog-search.js';
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const catalogSearch = createCatalogSearch(supabase);
 
 const FILTERS = {
     abiertos: {
@@ -476,7 +478,7 @@ function renderGrid() {
 
     let list = [...allBusinesses];
 
-    if (query) list = list.filter(b => b.name.toLowerCase().includes(query) || (b.description || '').toLowerCase().includes(query));
+    if (query) list = list.filter(b => catalogSearch.matchesBusiness(b, query));
 
     if (sort === 'rating') list.sort((a, b) => b._avgRating - a._avgRating);
     else if (sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
@@ -633,7 +635,10 @@ document.getElementById('btnRequestLocation').addEventListener('click', requestU
 
 // ─── INIT ────────────────────────────────────────────────────────
 setupHeroAndBreadcrumb();
-document.getElementById('quickFilter').addEventListener('input', renderGrid);
+document.getElementById('quickFilter').addEventListener('input', event => {
+    renderGrid();
+    if (event.target.value.trim()) catalogSearch.prepare().then(renderGrid);
+});
 document.getElementById('sortSelect').addEventListener('change', renderGrid);
 
 if (filterConfig.needsLocation) {
@@ -647,3 +652,4 @@ if (filterConfig.needsLocation) {
 <script id="urbanexCurrentYearInit">document.getElementById("currentYear").textContent = new Date().getFullYear();</script>
 </body>
 </html>
+
