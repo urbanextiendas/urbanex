@@ -263,7 +263,9 @@ const SUPABASE_URL     = 'https://vrnnlyjwenupkaetaogw.supabase.co'; // ← camb
 const SUPABASE_ANON_KEY = 'sb_publishable_ftfKaU4gg1csyZ0fGXW2Og_YOOLt9G7';                    // ← cambia esto
 
 import { createCatalogSearch } from './assets/js/urbanex-catalog-search.js';
+import { groupBusinessLocations, loadBusinessLocations } from './assets/js/urbanex-business-locations.js';
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+await loadBusinessLocations(supabase);
 const catalogSearch = createCatalogSearch(supabase);
 
 const PAGE_SIZE = 12;
@@ -389,7 +391,7 @@ function applyFilters() {
     else if (state.sort === 'rating') list.sort((a,b) => b._avgRating - a._avgRating);
     else list.sort((a,b) => a.name.localeCompare(b.name));
 
-    state.filtered = list;
+    state.filtered = groupBusinessLocations(list);
     renderPage();
 }
 
@@ -474,4 +476,5 @@ loadAll();
 
 </body>
 </html>
+
 

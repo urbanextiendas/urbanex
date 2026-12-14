@@ -8785,7 +8785,9 @@ window.openCategoryPage = (url) => {
 const SUPABASE_URL      = 'https://vrnnlyjwenupkaetaogw.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_ftfKaU4gg1csyZ0fGXW2Og_YOOLt9G7';
 import { createCatalogSearch } from './assets/js/urbanex-catalog-search.js';
+import { groupBusinessLocations, loadBusinessLocations } from './assets/js/urbanex-business-locations.js';
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+await loadBusinessLocations(supabase);
 const catalogSearch = createCatalogSearch(supabase);
 
 // ── Estado ────────────────────────────────────────────────────
@@ -9254,6 +9256,10 @@ function businessMatchesLocation(business) {
     return window.urbanexLocation.matches(business, { province: activeProvince, city: activeLocation });
 }
 
+function groupNationwideBusinesses(list) {
+    return activeProvince === '__all__' && activeLocation === '__all__' ? groupBusinessLocations(list) : list;
+}
+
 function locationFilteredBusinesses() {
     return allBusinesses.filter(businessMatchesLocation);
 }
@@ -9479,13 +9485,9 @@ function scheduleFeaturedSlotRotations(list) {
 function getFeaturedBusinessesForNavigation() {
     const sort = document.getElementById('showcaseSort')?.value || 'rating';
 
-    const list = allBusinesses
-        .filter(
-            business =>
-                business.is_featured === true &&
-                businessMatchesLocation(business)
-        )
-        .slice();
+    const list = groupNationwideBusinesses(allBusinesses.filter(business =>
+        business.is_featured === true && businessMatchesLocation(business)));
+
 
     if (sort === 'name') {
         list.sort((a, b) =>
@@ -10462,9 +10464,9 @@ function shopCardHtml(b) {
 window.renderShowcase = () => {
     const sort = document.getElementById('showcaseSort')?.value || 'rating';
 
-    let list = allBusinesses
-        .filter(business => business.is_featured === true && businessMatchesLocation(business))
-        .slice();
+    let list = groupNationwideBusinesses(allBusinesses.filter(business =>
+        business.is_featured === true && businessMatchesLocation(business)));
+
 
     if (sort === 'name') {
         list.sort((a, b) =>
@@ -10671,6 +10673,7 @@ function renderDir() {
         return catalogSearch.matchesBusiness(business, query, [businessCity(business)]);
     });
 
+    list = groupNationwideBusinesses(list);
     list.sort((a, b) => {
         if (directorySortMode === 'rating') {
             const ratingDifference = Number(b._rating || 0) - Number(a._rating || 0);
@@ -10868,7 +10871,7 @@ searchInput.addEventListener('input', () => {
 async function runSearch(q) {
     const complete = await catalogSearch.prepare();
     if (searchInput.value.trim() !== q || !resultsPanel.classList.contains('active')) return;
-    const results = locationFilteredBusinesses().filter(b => catalogSearch.matchesBusiness(b, q));
+    const results = groupNationwideBusinesses(locationFilteredBusinesses().filter(b => catalogSearch.matchesBusiness(b, q)));
     renderShowcase();
     if (!results.length) {
         showResults('<div class="search-results-status">' + (complete
@@ -11387,4 +11390,5 @@ document.getElementById('currentYear').textContent = new Date().getFullYear();
 
 </body>
 </html>
+
 
