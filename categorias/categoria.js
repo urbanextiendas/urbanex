@@ -2,7 +2,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const SUPABASE_URL = 'https://mlkynawsjqmawgxeuvks.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_UyYcTuSIaLDbaD73wvwOfA_TbyFlRNv';
+import { createCatalogSearch } from '../assets/js/urbanex-catalog-search.js';
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const catalogSearch = createCatalogSearch(supabase);
 
 const VISUALS = {
     'alojamiento': {
@@ -256,16 +258,7 @@ function enrichBusiness(business) {
 }
 
 function businessMatchesSearch(business) {
-    if (!searchTerm) return true;
-
-    const haystack = normalize(`
-        ${business.name || ''}
-        ${business.address || ''}
-        ${business.categories?.name || ''}
-        ${business.subcategories?.name || ''}
-    `);
-
-    return haystack.includes(searchTerm);
+    return catalogSearch.matchesBusiness(business, searchTerm);
 }
 
 function rootBusinesses() {
@@ -743,6 +736,7 @@ document.getElementById('directoryModal').addEventListener('click', event => {
 document.getElementById('siteSearch').addEventListener('input', event => {
     searchTerm = normalize(event.target.value);
     renderFeatured();
+    if (searchTerm) catalogSearch.prepare().then(renderFeatured);
 });
 
 document.getElementById('sortSelect').addEventListener('change', renderFeatured);

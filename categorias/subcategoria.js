@@ -2,7 +2,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const SUPABASE_URL = 'https://vrnnlyjwenupkaetaogw.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_ftfKaU4gg1csyZ0fGXW2Og_YOOLt9G7';
+import { createCatalogSearch } from '../assets/js/urbanex-catalog-search.js';
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const catalogSearch = createCatalogSearch(supabase);
 
 const ROOT_IMAGES = {
     'alojamiento': 'Turismo.png',
@@ -183,18 +185,7 @@ function rootBackground() {
 function filteredBusinesses() {
     let list = [...businessesHere];
 
-    if (textFilter) {
-        const target = norm(textFilter);
-
-        list = list.filter(business =>
-            norm(`
-                ${business.name || ''}
-                ${business.address || ''}
-                ${business.description || ''}
-                ${business.city || ''}
-            `).includes(target)
-        );
-    }
+    if (textFilter) list = list.filter(business => catalogSearch.matchesBusiness(business, textFilter));
 
     const sort = $('sortBusiness').value;
 
@@ -444,12 +435,14 @@ async function boot() {
 
 $('searchInput').addEventListener('input', event => {
     textFilter = event.target.value;
+    if (textFilter) catalogSearch.prepare().then(renderAll);
     $('panelSearch').value = event.target.value;
     renderBusinesses();
 });
 
 $('panelSearch').addEventListener('input', event => {
     textFilter = event.target.value;
+    if (textFilter) catalogSearch.prepare().then(renderAll);
     $('searchInput').value = event.target.value;
     renderBusinesses();
 });
@@ -475,3 +468,4 @@ setInterval(updateUrbanexSubcategoryBackground, 60000);
 });
 
 boot();
+
