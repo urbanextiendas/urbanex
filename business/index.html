@@ -5064,10 +5064,12 @@ body{
 
 <script type="module">
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { mountGlobalSearch } from '../assets/js/urbanex-global-search.js';
 import { getBusinessLocations, loadBusinessLocations } from '../assets/js/urbanex-business-locations.js';
 const SUPABASE_URL='https://vrnnlyjwenupkaetaogw.supabase.co';
 const SUPABASE_ANON_KEY='sb_publishable_ftfKaU4gg1csyZ0fGXW2Og_YOOLt9G7';
 const supabase=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+mountGlobalSearch(supabase, { input: document.getElementById('siteSearch'), panel: document.getElementById('searchResults'), trigger: document.getElementById('searchButton'), profile: './' });
 await loadBusinessLocations(supabase);
 const $=id=>document.getElementById(id);let business=null,hours=[],products=[],promotions=[],reviews=[],selectedRating=0,extraImages=[];
 function esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
@@ -5846,38 +5848,6 @@ loadPage();
     locationButton.setAttribute("aria-expanded", String(open));
   };
 
-  const runSearch = function () {
-    const query = String(searchInput?.value || "").trim();
-
-    if (!query) {
-      window.location.href = "../boulevard.html";
-      return;
-    }
-
-    try {
-      sessionStorage.setItem("urbanex_pending_search", query);
-    } catch (error) {}
-
-    window.location.href =
-      "../boulevard.html?buscar=" + encodeURIComponent(query);
-  };
-
-  searchButton?.addEventListener("click", runSearch);
-
-  searchButton?.addEventListener("keydown", function (event) {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      runSearch();
-    }
-  });
-
-  searchInput?.addEventListener("keydown", function (event) {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      runSearch();
-    }
-  });
-
   locationButton?.addEventListener("click", function () {
     setPanelOpen(locationPanel?.hidden !== false);
   });
@@ -6351,4 +6321,5 @@ loadPage();
 
 </body>
 </html>
+
 
