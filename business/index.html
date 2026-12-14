@@ -5049,7 +5049,7 @@ body{
   </section>
 <section id="publicAvailability" class="branches-section" hidden aria-labelledby="availabilityTitle">
     <h2 id="availabilityTitle">Disponibilidad</h2>
-    <p id="availabilityCount"></p><p id="availabilityUpdated"></p>
+    <p id="availabilityCount"></p><ul id="publicHotelRooms" hidden></ul><p id="availabilityUpdated"></p>
 </section>
 
 </main>
@@ -5593,7 +5593,7 @@ const {data,error}=await query.maybeSingle();
 if(error||!data)return showNotFound();
 business=data;
 const locationGroup = getBusinessLocations(business.slug);
-const [hoursResult,productsResult,promotionsResult,reviewsResult,imagesResult,branchesResult,websiteResult,capacityResult,locationsResult]=await Promise.all([
+const [hoursResult,productsResult,promotionsResult,reviewsResult,imagesResult,branchesResult,websiteResult,capacityResult,locationsResult,hotelRoomsResult]=await Promise.all([
 supabase.from('urbanex_public_hours').select('*').eq('business_id',business.id).order('day_of_week').order('session_number'),
 supabase.from('urbanex_public_business_products').select('*').eq('business_id',String(business.id)).eq('is_active',true).order('sort_order').order('created_at'),
 supabase.from('urbanex_public_promotions').select('*').eq('business_id',business.id).eq('is_active',true).order('created_at',{ascending:false}).limit(4),
@@ -5602,7 +5602,8 @@ supabase.from('urbanex_public_product_images').select('*').eq('business_id',Stri
 supabase.from('urbanex_public_business_branches').select('branches').eq('business_id',business.id).maybeSingle(),
 supabase.from('urbanex_public_web_link').select('website').eq('business_id',business.id).maybeSingle(),
 supabase.from('urbanex_public_capacity').select('kind, total, available, updated_at').eq('business_id',business.id).maybeSingle(),
-locationGroup ? supabase.from('urbanex_catalog_recovery').select('slug,city,province,address,phone').in('slug',locationGroup.slugs).eq('is_active',true).order('city') : null
+locationGroup ? supabase.from('urbanex_catalog_recovery').select('slug,city,province,address,phone').in('slug',locationGroup.slugs).eq('is_active',true).order('city') : null,
+supabase.from('urbanex_public_hotel_rooms').select('rooms').eq('business_id',business.id).maybeSingle()
 ]);
 business.publicWebsite=websiteResult.data?.website;
 hours=hoursResult.data||[];
@@ -5621,6 +5622,16 @@ if (capacityResult.data) {
     const unit = {rooms:'habitaciones',parking:'estacionamientos',slots:'cupos'}[kind] || 'cupos';
     $('availabilityCount').textContent = available + ' de ' + total + ' ' + unit + ' disponibles';
     $('availabilityUpdated').textContent = 'Actualizado ' + new Date(updated_at).toLocaleString('es-EC',{timeZone:'America/Guayaquil'});
+    if (kind === 'rooms' && Array.isArray(hotelRoomsResult.data?.rooms)) {
+        const labels = {individual:'Individual',doble:'Doble',familiar:'Familiar'};
+        const list = $('publicHotelRooms');
+        list.replaceChildren(...hotelRoomsResult.data.rooms.filter(room => room.total > 0).map(room => {
+            const item = document.createElement('li');
+            item.textContent = labels[room.type] + ': ' + room.available + ' de ' + room.total + ' disponibles';
+            return item;
+        }));
+        list.hidden = !list.children.length;
+    }
     $('publicAvailability').hidden = false;
 }
 renderProducts();
@@ -6332,6 +6343,7 @@ loadPage();
 
 </body>
 </html>
+
 
 
 
